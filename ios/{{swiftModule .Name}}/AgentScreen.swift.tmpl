@@ -1,0 +1,81 @@
+import StreamAgentsUI
+import StreamAgentsVoice
+import SwiftUI
+
+/// The conversation with the agent: chat, with a microphone button that
+/// carries the same session on over a voice call.
+struct AgentScreen: View {
+    @StateObject private var state: AgentSessionState
+    @State private var inVoice = false
+
+    init() {
+        signIn()
+        _state = StateObject(
+            wrappedValue: AgentSessionState.create {
+                try await startSession()
+            }
+        )
+    }
+
+    var body: some View {
+        if inVoice {
+            VoiceView(
+                state: state.voice,
+                autoStart: true,
+                viewFactory: VoiceScreenFactory(onClose: {
+                    state.voice.hangUp()
+                    inVoice = false
+                })
+            )
+        } else {
+            AgentSessionView(
+                state: state,
+                componentFactory: ChatWithVoiceFactory(onStartVoice: { inVoice = true })
+            )
+        }
+    }
+}
+
+private struct ChatWithVoiceFactory: AgentSessionComponentFactory {
+    let onStartVoice: () -> Void
+
+    func makeTopBar(options: TopBarOptions) -> some View {
+        HStack {
+            Text("{{swiftModule .Name}}")
+                .font(.headline)
+            Spacer()
+            Button(action: onStartVoice) {
+                Image(systemName: "mic")
+            }
+            .accessibilityLabel("Switch to voice")
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 10)
+    }
+}
+
+private struct VoiceScreenFactory: VoiceViewFactory {
+    let onClose: () -> Void
+
+    func makeTopBar(options: VoiceTopBarOptions) -> some View {
+        HStack {
+            Text("Voice")
+                .font(.headline)
+            Spacer()
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+            }
+            .accessibilityLabel("Back to chat")
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 10)
+    }
+
+    func makeControls(options: ControlsOptions) -> some View {
+        VoiceControls(
+            state: options.state,
+            onStart: options.onStart,
+            onHangUp: onClose
+        )
+    }
+}
